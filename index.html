@@ -287,6 +287,47 @@ function matchTopic(text){
 
 const GREETING = /^\s*(hi+|hey+|hello+|helo+|namaskara|namaste|good\s+(morning|afternoon|evening)|yo|hola|hii+)\b[\s!.,?]*$/i;
 
+/* pulls only what the person actually typed: a 10-digit mobile, an explicit "my name is X",
+   and a day or half-day word. It never invents either field. */
+function extractBooking(text){
+  const t = String(text || "");
+  const low = t.toLowerCase();
+
+  let phone = "";
+  const m = t.match(/(?:\+?91[\s-]?)?([6-9]\d{4}[\s-]?\d{5})\b/);
+  if (m) phone = m[1].replace(/\D/g, "");
+
+  let name = "";
+  const nm = t.match(/(?:my name is|name is|name\s*[:=-]|i am|i'm|this is)\s+([A-Za-z][A-Za-z.'-]{1,30})/i);
+  if (nm){
+    const raw = nm[1].replace(/[.'-]+$/,"");
+    if (raw && !/^(booking|appointment|here|not|the|a|an)$/i.test(raw)){
+      name = raw.charAt(0).toUpperCase() + raw.slice(1);
+    }
+  }
+
+  let day = "";
+  if (/\btomorrow\b/i.test(low)) day = "Tomorrow";
+  else if (/\btoday\b|\bnow\b|\basap\b/i.test(low)) day = "Today";
+  else if (/\bthis week\b|\bweekend\b/i.test(low)) day = "This week";
+
+  let time = "";
+  if (/\bevening\b|\bnight\b|\bafter 5\b|\b5\s*(pm|o.?clock)?\b/i.test(low)) time = "5 PM – 9 PM";
+  else if (/\bmorning\b|\bafternoon\b|\bbefore 2\b|\b11\b|\b2\s*pm\b/i.test(low)) time = "11 AM – 2 PM";
+
+  const bookingWords = /\b(book|booking|booked|appoint|appointment|slot|reserve|reservation|schedule me)\b/i.test(t);
+  const givingDetails = !!phone && /\b(name|my|i am|i'm|this is|number|contact|call me)\b/i.test(low);
+  const bareNumber = !!phone && t.replace(/[^\d]/g,"").length <= 12;
+
+  return {
+    isBooking: bookingWords || givingDetails || bareNumber,
+    phone: phone,
+    name: name,
+    day: day,
+    time: time
+  };
+}
+
 function scriptedAnswer(text){
   const low = text.toLowerCase();
   if (GREETING.test(text)) return {html:R.greet, topic:"greet"};
@@ -491,7 +532,7 @@ async function streamGroq(model, messages, onDelta, maxTokens){
         }catch(e){}
       }
     }
-    return full ? {text: full} : {error:{kind:"empty", text:"Groq sent an empty answer.", raw:"no stream text"}};
+    return full.trim() ? {text: full} : {error:{kind:"empty", text:"Groq sent an empty answer.", raw:"no stream text"}};
   }catch(e){
     const name = (e && e.name) || "error";
     return {error:{kind:"network", text:"The browser could not reach Groq (" + name + ").", raw:String((e && e.message) || e)}};
@@ -524,7 +565,7 @@ async function callModel(version, model, contents, maxTokens, noThinking){
     const data = JSON.parse(text);
     const out = data && data.candidates && data.candidates[0] && data.candidates[0].content &&
                 data.candidates[0].content.parts && data.candidates[0].content.parts.map(p => p.text || "").join("").trim();
-    return out ? {text: out} : {error:{kind:"empty", text:"Google sent an empty answer.", raw:"empty candidates"}};
+    return out && out.trim() ? {text: out} : {error:{kind:"empty", text:"Google sent an empty answer.", raw:"empty candidates"}};
   }catch(e){
     const name = (e && e.name) || "error";
     return {error:{kind:"network", text:"The browser could not reach Google (" + name + ").", raw:String((e && e.message) || e)}};
@@ -573,7 +614,7 @@ async function callModelStream(version, model, contents, onDelta, maxTokens, noT
         }catch(e){}
       }
     }
-    return full ? {text: full} : {error:{kind:"empty", text:"Google sent an empty answer.", raw:"no stream text"}};
+    return full.trim() ? {text: full} : {error:{kind:"empty", text:"Google sent an empty answer.", raw:"no stream text"}};
   }catch(e){
     const name = (e && e.name) || "error";
     return {error:{kind:"network", text:"The browser could not reach Google (" + name + ").", raw:String((e && e.message) || e)}};
@@ -843,8 +884,9 @@ function sbErrorText(err){
   return "That did not go through (" + err.status + ").";
 }
 
-function appointmentCard(){
+function appointmentCard(pre){
   const db = !!sbConfig();
+  pre = pre || {};
   const row = document.createElement("div");
   row.className = "msg";
   row.innerHTML = '<div class="ava">MM</div>';
@@ -881,6 +923,15 @@ function appointmentCard(){
   row.appendChild(wrap);
   chat.appendChild(row);
   chat.scrollTop = chat.scrollHeight;
+
+  if (pre.name) wrap.querySelector("#apName").value = pre.name;
+  if (pre.phone) wrap.querySelector("#apPhone").value = pre.phone;
+  if (pre.day){
+    wrap.querySelectorAll("#dayRow .slot").forEach(b => b.classList.toggle("on", b.dataset.day === pre.day));
+  }
+  if (pre.time){
+    wrap.querySelectorAll("#timeRow .slot").forEach(b => b.classList.toggle("on", b.dataset.time === pre.time));
+  }
 
   wrap.querySelectorAll("#dayRow .slot").forEach(b => b.onclick = () => {
     wrap.querySelectorAll("#dayRow .slot").forEach(x => x.classList.remove("on"));
@@ -990,14 +1041,31 @@ async function handle(text){
   try{
     const local = scriptedAnswer(text);
 
-    if (local.appointment){
-      await sleep(150);
-      say("Sure — here's the request form.");
-      setTimeout(appointmentCard, 150);
+    /* safety first: a symptom message with a name and number is never a booking */
+    if (local.urgent || local.clinical){
+      await sleep(160);
+      say(local.html);
+      history.push({role:"assistant", text:local.html});
       return;
     }
 
-    if (local.urgent || local.clinical || !hasKey() || (local.topic && ALWAYS_SCRIPTED.includes(local.topic))){
+    const intent = extractBooking(text);
+    if (local.appointment || intent.isBooking){
+      await sleep(150);
+      const filled = [];
+      if (intent.name) filled.push("your name");
+      if (intent.phone) filled.push("the phone number you typed");
+      const lookup = /\b(check|is there|already|status|look ?up|exist|confirm)\b/i.test(text)
+        ? " I can't look up existing bookings from here, so for that please call " + CLINIC.phone + "."
+        : "";
+      say((filled.length
+        ? "Sure — I've opened the form with " + filled.join(" and ") + " already filled in."
+        : "Sure — here's the request form.") + lookup);
+      setTimeout(() => appointmentCard(intent), 150);
+      return;
+    }
+
+    if (!hasKey() || (local.topic && ALWAYS_SCRIPTED.includes(local.topic))){
       await sleep(160);
       say(local.html);
       history.push({role:"assistant", text:local.html});
@@ -1009,21 +1077,23 @@ async function handle(text){
       chat.scrollTop = chat.scrollHeight;
     });
 
-    if (live && live.text && live.advice){
+    const liveText = String((live && live.text) || "").trim();
+
+    if (liveText && live.advice){
       say(R.clinical);
       history.push({role:"assistant", text:R.clinical});
       return;
     }
 
-    if (live && live.text && invented(live.text)){
+    if (liveText && invented(liveText)){
       say(R.unknown, "saved answer");
       history.push({role:"assistant", text:R.unknown});
       return;
     }
 
-    if (live && live.text){
-      say(live.html, "live · " + (((live.ms || 0)/1000).toFixed(1)) + "s");
-      history.push({role:"assistant", text:live.text});
+    if (liveText){
+      say(escapeHtml(liveText).replace(/\n{2,}/g,"<br><br>").replace(/\n/g,"<br>"), "live · " + (((live.ms || 0)/1000).toFixed(1)) + "s");
+      history.push({role:"assistant", text:liveText});
       return;
     }
 
