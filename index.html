@@ -46,6 +46,39 @@
     border:1px solid rgba(255,255,255,.34);background:rgba(255,255,255,.12);
     display:grid;place-items:center;color:#fff;font-size:15px;padding:0;line-height:1;
   }
+  .iconbtn{
+    position:absolute;top:14px;right:56px;width:36px;height:36px;border-radius:50%;
+    border:1px solid rgba(255,255,255,.34);background:rgba(255,255,255,.12);
+    display:grid;place-items:center;padding:0;line-height:1;
+  }
+  .iconbtn svg{width:19px;height:19px}
+  #speaker .spk.off{display:none}
+  #speaker.muted .spk.on{display:none}
+  #speaker.muted .spk.off{display:block}
+  .quickbar{
+    display:flex;gap:7px;align-items:center;padding:8px 12px;background:#fff;
+    border-bottom:1px solid var(--line);overflow-x:auto;white-space:nowrap;
+    scrollbar-width:none;-ms-overflow-style:none;font-size:12px;
+  }
+  .quickbar::-webkit-scrollbar{display:none}
+  .qb-open{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;font-weight:600;color:var(--teal)}
+  .qb-btn{
+    flex:0 0 auto;border:1px solid #cfe2dc;background:#f6faf9;color:var(--teal);
+    border-radius:999px;padding:6px 11px;text-decoration:none;font-weight:560;font-size:12px;
+  }
+  #langSel{
+    flex:0 0 auto;margin-left:auto;border:1px solid #cfe2dc;background:#f6faf9;color:var(--teal);
+    border-radius:999px;padding:6px 8px;font-size:12px;font-family:inherit;font-weight:600;
+  }
+  #mic{
+    width:44px;height:44px;flex:0 0 44px;border:1px solid #cfe2dc;border-radius:50%;
+    background:#f2f8f6;display:grid;place-items:center;padding:0;
+  }
+  #mic svg{width:20px;height:20px}
+  #mic.listening{background:#0d6b5d;border-color:#0d6b5d;box-shadow:0 0 0 4px rgba(13,107,93,.18)}
+  .listen{display:none;padding:6px 14px;background:#eaf6f1;color:#0d6b5d;font-size:11.5px;font-weight:600;border-top:1px solid #d9ece5;text-align:center}
+  .listen.on{display:block}
+  #mic.listening svg{stroke:#fff}
   .banner{background:var(--amber-bg);color:var(--amber-ink);font-size:11px;padding:8px 14px;border-bottom:1px solid #f2e3c4;text-align:center;line-height:1.35}
 
   main{
@@ -53,8 +86,17 @@
     background-image:radial-gradient(#dbe6e2 1px,transparent 1px);
     background-size:17px 17px;background-position:-4px -4px;-webkit-overflow-scrolling:touch;
   }
-  .msg{display:flex;gap:8px;align-items:flex-end;animation:pop .18s ease-out}
-  @keyframes pop{from{transform:translateY(5px)}to{transform:none}}
+  .msg{display:flex;gap:8px;align-items:flex-end}
+  .card.done{background:#f4faf7;border-color:#cfe9df}
+  .cf{padding:2px 2px 0}
+  .cf-tick{width:34px;height:34px;border-radius:50%;background:#0d6b5d;color:#fff;display:grid;place-items:center;font-size:18px;margin-bottom:8px}
+  .cf-title{font-size:12px;letter-spacing:.4px;text-transform:uppercase;color:#6b8a83;font-weight:700}
+  .cf-day{font-size:24px;font-weight:700;color:#0a2f2a;line-height:1.15;margin-top:2px}
+  .cf-slot{font-size:19px;font-weight:600;color:#0d6b5d;margin-top:1px}
+  .cf-phone{font-size:13.5px;margin-top:10px;color:#12332e}
+  .cf-meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  .cf-meta span{font-size:10.5px;background:#eef6f3;color:#3d6159;border-radius:999px;padding:4px 8px}
+  .cf-note{font-size:10.5px;color:#89a39d;margin-top:9px;line-height:1.4}
   .ava{width:26px;height:26px;border-radius:50%;flex:0 0 26px;background:#d5e8e2;color:var(--teal);display:grid;place-items:center;font-size:10px;font-weight:700;border:1px solid #c3dcd5}
   .bubble{max-width:80%;background:#fff;padding:10px 12px;border-radius:14px 14px 14px 4px;font-size:13.6px;line-height:1.46;box-shadow:0 1px 2px rgba(16,40,36,.09);word-wrap:break-word}
   .bubble b{font-weight:640}
@@ -139,9 +181,23 @@
         <p>Dr. Madan Raj M &middot; Cataract &amp; LASIK surgeon</p>
       </div>
     </div>
-    <div class="status"><span class="dot" id="dot"></span><span id="statusText">Replies instantly</span></div>
+    <button class="iconbtn" id="speaker" aria-label="Sound on">
+      <svg class="spk on" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.6a5 5 0 0 1 0 6.8"/><path d="M19.2 6a8.5 8.5 0 0 1 0 12"/></svg>
+      <svg class="spk off" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M17 9.5l4 5M21 9.5l-4 5"/></svg>
+    </button>
     <button class="gear" id="gear" aria-label="Settings">&#9881;</button>
   </header>
+
+  <div class="quickbar" id="quickbar">
+    <span class="qb-open"><span class="dot" id="dot"></span><span id="statusText">Open now · till 9 PM</span></span>
+    <a class="qb-btn" href="tel:+919945662111">Call</a>
+    <a class="qb-btn" id="qbDir" href="https://www.google.com/maps/search/?api=1&amp;query=M+M+Eye+Clinic+RT+Nagar+Bengaluru" target="_blank" rel="noopener">Map</a>
+    <select id="langSel" aria-label="Language">
+      <option value="en">EN</option>
+      <option value="hi">हिं</option>
+      <option value="kn">ಕ</option>
+    </select>
+  </div>
 
   <div class="banner" id="banner">Demo build &middot; answers from the clinic's saved replies &middot; not the clinic's official service</div>
 
@@ -149,8 +205,13 @@
 
   <div class="chips" id="chips"></div>
 
+  <div class="listen" id="listenHint">Listening… tap the mic to stop</div>
+
   <form class="composer" id="composer" autocomplete="off">
-    <input id="input" placeholder="Ask about timings, services, booking…" aria-label="Type your question">
+    <input id="input" placeholder="Ask about timings, services…" aria-label="Type your question">
+    <button id="mic" type="button" aria-label="Speak your question" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="#0b5d52" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/></svg>
+    </button>
     <button id="send" type="submit" aria-label="Send">
       <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 6l6 6-6 6"/></svg>
     </button>
@@ -231,12 +292,12 @@ function openState(){
   const now = new Date();
   const d = now.getDay();
   const m = now.getHours()*60 + now.getMinutes();
-  if (d === 0) return {open:false, text:"Closed today (Sunday) · opens 11 AM Mon"};
-  if (m >= 660 && m < 840)  return {open:true,  text:"Open now · till 2 PM"};
-  if (m >= 1020 && m < 1260) return {open:true, text:"Open now · till 9 PM"};
-  if (m < 660)  return {open:false, text:"Closed · opens 11 AM"};
-  if (m < 1020) return {open:false, text:"Closed · opens 5 PM"};
-  return {open:false, text:"Closed · opens 11 AM " + (d === 6 ? "Mon" : "tomorrow")};
+  if (d === 0) return {open:false, text:"Closed today", next:"opens Mon 11 AM"};
+  if (m >= 660 && m < 840)  return {open:true,  text:"Open now", next:"till 2 PM"};
+  if (m >= 1020 && m < 1260) return {open:true, text:"Open now", next:"till 9 PM"};
+  if (m < 660)  return {open:false, text:"Closed", next:"opens 11 AM"};
+  if (m < 1020) return {open:false, text:"Closed", next:"opens 5 PM"};
+  return {open:false, text:"Closed", next:(d === 6 ? "opens Mon 11 AM" : "opens 11 AM tomorrow")};
 }
 
 /* ---------------- fixed replies ---------------- */
@@ -444,7 +505,7 @@ const GROQ_PREFERENCE = ["openai/gpt-oss-20b","llama-3.1-8b-instant","qwen/qwen3
 const GROQ_SKIP = /whisper|tts|guard|embed|vision|whisper|playai|distil-whisper/i;
 
 function groqMessages(text){
-  const msgs = [{role:"system", content:SYSTEM}];
+  const msgs = [{role:"system", content:systemPrompt()}];
   history.slice(-6).forEach(m => msgs.push({role: m.role === "assistant" ? "assistant" : "user", content: m.text}));
   msgs.push({role:"user", content:text});
   return msgs;
@@ -546,6 +607,10 @@ function genConfig(maxTokens){
   return {temperature:0.4, maxOutputTokens:maxTokens || 120, thinkingConfig:{thinkingBudget:0}};
 }
 
+function systemPrompt(){
+  return SYSTEM + (lang === "en" ? "" : " Answer only in " + LANGS[lang].name + ", in the same short, plain style.");
+}
+
 async function callModel(version, model, contents, maxTokens, noThinking){
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 8000);
@@ -553,7 +618,7 @@ async function callModel(version, model, contents, maxTokens, noThinking){
     const res = await fetch("https://generativelanguage.googleapis.com/" + version + "/models/" + model + ":generateContent?key=" + encodeURIComponent(key()), {
       method:"POST",
       headers:{"Content-Type":"application/json"},
-      body: JSON.stringify({systemInstruction:{parts:[{text:SYSTEM}]}, contents:contents, generationConfig:genConfig(maxTokens)}),
+      body: JSON.stringify({systemInstruction:{parts:[{text:systemPrompt()}]}, contents:contents, generationConfig:genConfig(maxTokens)}),
       signal: ctrl.signal
     });
     const text = await res.text();
@@ -581,7 +646,7 @@ async function callModelStream(version, model, contents, onDelta, maxTokens, noT
     const res = await fetch("https://generativelanguage.googleapis.com/" + version + "/models/" + model + ":streamGenerateContent?alt=sse&key=" + encodeURIComponent(key()), {
       method:"POST",
       headers:{"Content-Type":"application/json"},
-      body: JSON.stringify({systemInstruction:{parts:[{text:SYSTEM}]}, contents:contents, generationConfig:genConfig(maxTokens)}),
+      body: JSON.stringify({systemInstruction:{parts:[{text:systemPrompt()}]}, contents:contents, generationConfig:genConfig(maxTokens)}),
       signal: ctrl.signal
     });
     if (!res.ok){
@@ -884,6 +949,21 @@ function sbErrorText(err){
   return "That did not go through (" + err.status + ").";
 }
 
+function confirmHTML(d){
+  const meta = ["Saved to the clinic's list"];
+  if (d.tgConfigured) meta.push(d.tgOk ? "Telegram alert sent" : "Telegram alert failed");
+  if (d.wa) meta.push("WhatsApp option below");
+  return '<div class="cf">' +
+    '<div class="cf-tick">&#10003;</div>' +
+    '<div class="cf-title">Appointment request sent</div>' +
+    '<div class="cf-day">' + escapeHtml(d.day) + '</div>' +
+    '<div class="cf-slot">' + escapeHtml(d.time) + '</div>' +
+    '<div class="cf-phone">The clinic will call ' + escapeHtml(d.phone) + ' to confirm.' + (d.name ? " For " + escapeHtml(d.name) + "." : "") + '</div>' +
+    '<div class="cf-meta">' + meta.map(m => "<span>" + m + "</span>").join("") + '</div>' +
+    "<div class='cf-note'>Demo build, not the clinic's own service.</div>" +
+  '</div>';
+}
+
 function appointmentCard(pre){
   const db = !!sbConfig();
   pre = pre || {};
@@ -977,21 +1057,24 @@ function appointmentCard(pre){
     });
 
     if (r.ok){
-      btn.textContent = "Request sent";
-      let tgLine = "", tgOk = false;
+      let tgOk = false, tgConfigured = false, tgFail = "";
       const tg = tgConfig();
       if (tg){
+        tgConfigured = true;
         const sent = await tgCall(tg.token, "sendMessage", {chat_id: tg.chat, text: tgText({name: name, phone: phone, day: day, time: time}), disable_web_page_preview: true});
-        if (sent.ok){
-          tgOk = true;
-          tgLine = "<br><br>The clinic was messaged on Telegram as well.";
-        } else {
-          tgLine = "<br><br>Saved, but Telegram did not send it: " + escapeHtml(String(sent.desc || "unknown error")) + ".";
-        }
+        if (sent.ok) tgOk = true;
+        else tgFail = "Saved, but Telegram did not send it: " + escapeHtml(String(sent.desc || "unknown error")) + ".";
       }
       const wa = tgOk ? null : whatsappLink({name: name, phone: phone, day: day, time: time});
-      bubble("<b>Request sent.</b><br>The clinic will call you on " + escapeHtml(phone) + " to confirm the slot.<br><br>This page is a demo build, not the clinic's own service." + tgLine +
-        (wa ? "<br><br><a class='wa' href='" + wa + "' target='_blank' rel='noopener'>Send it to us on WhatsApp</a><span class='hint'>Opens WhatsApp with your request typed in. You still tap send there.</span>" : ""), false);
+      const cardEl = wrap.querySelector(".card");
+      if (cardEl){
+        cardEl.classList.add("done");
+        cardEl.innerHTML = confirmHTML({day: day, time: time, phone: phone, name: name, tgOk: tgOk, tgConfigured: tgConfigured, wa: !!wa});
+      }
+      const tail = (tgFail ? "<br><br>" + tgFail : "") +
+        (wa ? "<br><br><a class='wa' href='" + wa + "' target='_blank' rel='noopener'>Send it to us on WhatsApp</a><span class='hint'>Opens WhatsApp with your request typed in. You still tap send there.</span>" : "");
+      if (tail) bubble(tail.replace(/^<br><br>/, ""), false);
+      speak("Request sent for " + day + " " + time + ". The clinic will call you on " + phone + " to confirm.");
     } else {
       btn.textContent = "Request appointment";
       btn.disabled = false;
@@ -1034,6 +1117,7 @@ async function handle(text){
     replied = true;
     el.innerHTML = html + (tag ? "<span class='tag'>" + tag + "</span>" : "");
     chat.scrollTop = chat.scrollHeight;
+    speak(html);
   };
   /* last resort: a message can never sit unanswered */
   const watchdog = setTimeout(() => { if (!replied){ replied = true; el.innerHTML = R.fallback; } }, 12000);
@@ -1062,13 +1146,19 @@ async function handle(text){
         ? "Sure — I've opened the form with " + filled.join(" and ") + " already filled in."
         : "Sure — here's the request form.") + lookup);
       setTimeout(() => appointmentCard(intent), 150);
+      suggestChips("book");
       return;
     }
 
     if (!hasKey() || (local.topic && ALWAYS_SCRIPTED.includes(local.topic))){
       await sleep(160);
-      say(local.html);
+      const note = (lang !== "en" && !hasKey() && !langNoteShown)
+        ? "<span class='hint'>Written answers are in English for now. Add an AI key and I will answer in " + LANGS[lang].name + ".</span>"
+        : "";
+      if (note) langNoteShown = true;
+      say(local.html + note);
       history.push({role:"assistant", text:local.html});
+      suggestChips(local.topic);
       return;
     }
 
@@ -1094,6 +1184,7 @@ async function handle(text){
     if (liveText){
       say(escapeHtml(liveText).replace(/\n{2,}/g,"<br><br>").replace(/\n/g,"<br>"), "live · " + (((live.ms || 0)/1000).toFixed(1)) + "s");
       history.push({role:"assistant", text:liveText});
+      suggestChips(null);
       return;
     }
 
@@ -1148,42 +1239,214 @@ const QUICK = [
   ["Book a visit", "I want to book an appointment"],
   ["What to bring", "What should I bring?"]
 ];
-function renderChips(){
+/* ---------------- language, voice in, voice out ---------------- */
+const LANGS = {
+  en: {name:"English", rec:"en-IN", say:"en-IN"},
+  hi: {name:"Hindi",   rec:"hi-IN", say:"hi-IN"},
+  kn: {name:"Kannada", rec:"kn-IN", say:"kn-IN"}
+};
+let lang = "en";
+try{ lang = store.get("mm_lang") || "en"; }catch(e){ lang = "en"; }
+if (!LANGS[lang]) lang = "en";
+let langNoteShown = false;
+let speechOn = true;
+try{ speechOn = store.get("mm_speech") !== "0"; }catch(e){ speechOn = true; }
+let voices = [];
+
+function loadVoices(){
+  try{ voices = window.speechSynthesis ? window.speechSynthesis.getVoices() : []; }catch(e){ voices = []; }
+}
+if (window.speechSynthesis){
+  loadVoices();
+  window.speechSynthesis.onvoiceschanged = loadVoices;
+}
+
+function pickVoice(tag){
+  if (!voices.length) loadVoices();
+  const want = tag.toLowerCase();
+  const base = want.split("-")[0];
+  const norm = v => String(v.lang || "").toLowerCase().replace("_","-");
+  return voices.find(v => norm(v) === want)
+      || voices.find(v => norm(v).startsWith(base + "-in"))
+      || voices.find(v => norm(v) === base)
+      || voices.find(v => norm(v).startsWith(base))
+      || null;
+}
+
+function htmlToText(html){
+  const d = document.createElement("div");
+  d.innerHTML = String(html || "");
+  return (d.textContent || "").replace(/\s+/g, " ").trim();
+}
+
+function speak(html){
+  if (!speechOn || !window.speechSynthesis) return;
+  const text = htmlToText(html);
+  if (!text) return;
+  try{
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text.slice(0, 600));
+    u.lang = LANGS[lang].say;
+    const v = pickVoice(LANGS[lang].say);
+    if (v) u.voice = v;
+    u.rate = 1.03;
+    window.speechSynthesis.speak(u);
+  }catch(e){}
+}
+
+function stopSpeaking(){
+  try{ if (window.speechSynthesis) window.speechSynthesis.cancel(); }catch(e){}
+}
+
+function applySpeechUi(){
+  const b = document.getElementById("speaker");
+  if (!b) return;
+  b.classList.toggle("muted", !speechOn);
+  b.setAttribute("aria-label", speechOn ? "Sound on" : "Sound off");
+}
+
+function setLang(v){
+  if (!LANGS[v]) v = "en";
+  lang = v;
+  try{ store.set("mm_lang", v); }catch(e){}
+  const sel = document.getElementById("langSel");
+  if (sel) sel.value = v;
+  const i = document.getElementById("input");
+  if (i) i.placeholder = v === "en" ? "Ask about timings, services…" : "Speak or type your question…";
+  langNoteShown = false;
+  stopSpeaking();
+}
+
+/* suggested follow-ups, drawn from what the clinic actually answers */
+const CHIP_DEFS = {
+  hours:    ["Where are you?", "Services", "Book a visit"],
+  location: ["Timings", "Services", "Book a visit"],
+  services: ["Book a visit", "What to bring", "Timings"],
+  walkin:   ["Book a visit", "Timings", "Where are you?"],
+  bring:    ["Book a visit", "Timings", "Services"],
+  fees:     ["Book a visit", "Timings", "Services"],
+  doctor:   ["Services", "Book a visit", "Timings"],
+  book:     ["Timings", "Where are you?", "What to bring"],
+  greet:    ["Timings", "Services", "Book a visit"],
+  fallback: ["Timings", "Services", "Book a visit"]
+};
+const CHIP_Q = {
+  "Timings": "What are your timings?",
+  "Where are you?": "Where is the clinic?",
+  "Services": "What services do you offer?",
+  "What to bring": "What should I bring?",
+  "Book a visit": "I want to book an appointment"
+};
+function setChips(list){
   chips.innerHTML = "";
-  QUICK.forEach(([label, q]) => {
+  list.forEach(label => {
     const b = document.createElement("button");
     b.className = "chip";
     b.type = "button";
     b.textContent = label;
-    b.onclick = () => handle(q);
+    b.onclick = () => handle(CHIP_Q[label] || label);
     chips.appendChild(b);
   });
+}
+function suggestChips(topic){
+  setChips(CHIP_DEFS[topic] || CHIP_DEFS.fallback);
+}
+
+/* voice input */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let recog = null, listening = false;
+const micBtn = document.getElementById("mic");
+
+function listenHint(on){
+  const el = document.getElementById("listenHint");
+  if (el) el.classList.toggle("on", !!on);
+}
+
+function stopListening(){
+  listening = false;
+  if (micBtn) micBtn.classList.remove("listening");
+  listenHint(false);
+  try{ if (recog) recog.stop(); }catch(e){}
+}
+
+function submitText(t){
+  const text = String(t || "").trim();
+  if (!text) return;
+  document.getElementById("input").value = "";
+  stopSpeaking();
+  try{ handle(text); }catch(err){
+    bubble(R.fallback, false);
+    setDebug("The page hit an error: " + ((err && err.message) || err));
+  }
+}
+
+function startListening(){
+  if (!SR) return;
+  stopSpeaking();
+  try{
+    recog = new SR();
+    recog.lang = LANGS[lang].rec;
+    recog.interimResults = true;
+    recog.continuous = false;
+    recog.maxAlternatives = 1;
+    recog.onstart = () => { listening = true; micBtn.classList.add("listening"); listenHint(true); };
+    recog.onresult = (e) => {
+      let interim = "", fin = "";
+      for (let i = e.resultIndex; i < e.results.length; i++){
+        const r = e.results[i];
+        if (r.isFinal) fin += r[0].transcript; else interim += r[0].transcript;
+      }
+      document.getElementById("input").value = (fin || interim).trim();
+      if (fin.trim()){ stopListening(); submitText(fin); }
+    };
+    recog.onerror = (ev) => {
+      listening = false;
+      micBtn.classList.remove("listening");
+      listenHint(false);
+      if (ev.error === "not-allowed" || ev.error === "service-not-allowed"){
+        bubble("Microphone is blocked. Allow it for this page in the browser settings, then tap the mic again.", false);
+      } else if (ev.error === "no-speech"){
+        bubble("I did not catch that. Tap the mic and try again.", false);
+      }
+    };
+    recog.onend = () => { listening = false; micBtn.classList.remove("listening"); listenHint(false); };
+    recog.start();
+  }catch(e){
+    listening = false;
+    micBtn.classList.remove("listening");
+  }
+}
+
+if (SR && micBtn){
+  micBtn.hidden = false;
+  micBtn.onclick = () => { if (listening) stopListening(); else startListening(); };
 }
 
 /* ---------------- init ---------------- */
 function setStatus(){
-  const s = openState();
-  document.getElementById("statusText").textContent = s.text;
-  document.getElementById("dot").className = "dot" + (s.open ? "" : " off");
+  const st = openState();
+  document.getElementById("statusText").textContent = (st.open ? "Open · " + st.next : st.text + " · " + st.next).replace(" · opens ", " · ");
+  document.getElementById("dot").className = "dot" + (st.open ? "" : " off");
 }
 
 setStatus();
 setInterval(setStatus, 60000);
-renderChips();
+setLang(lang);
+applySpeechUi();
+suggestChips(null);
+document.getElementById("speaker").onclick = () => {
+  speechOn = !speechOn;
+  try{ store.set("mm_speech", speechOn ? "1" : "0"); }catch(e){}
+  if (!speechOn) stopSpeaking();
+  applySpeechUi();
+};
+document.getElementById("langSel").onchange = (e) => setLang(e.target.value);
 bubble("Namaskara. I'm the " + CLINIC.name + " assistant.<br><br>Ask me about <b>timings</b>, <b>where we are</b>, <b>services</b>, or <b>booking a visit</b>. For a real appointment you can also call <a href='tel:" + CLINIC.tel + "'>" + CLINIC.phone + "</a>.", false);
 refreshLiveUi();
 
 form.addEventListener("submit", e => {
   e.preventDefault();
-  const v = input.value.trim();
-  if (!v) return;
-  input.value = "";
-  try{
-    handle(v);
-  }catch(err){
-    bubble(R.fallback, false);
-    setDebug("The page hit an error: " + ((err && err.message) || err));
-  }
+  submitText(input.value);
 });
 
 /* settings sheet */
