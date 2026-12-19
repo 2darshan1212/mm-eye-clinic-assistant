@@ -116,6 +116,8 @@
   .sheet button{flex:1;border-radius:10px;padding:10px;font-size:13px;font-family:inherit;font-weight:580;border:1px solid #cfe2dc;background:#f4f9f7;color:#356158}
   .sheet button.primary{background:#0d6b5d;border-color:#0d6b5d;color:#fff}
   .note{font-size:10.5px;color:#89a39d;margin-top:10px;line-height:1.45}
+  .wa{display:inline-block;margin-top:4px;background:#25D366;color:#08332c !important;font-weight:650;text-decoration:none;padding:9px 14px;border-radius:10px;font-size:13px}
+  .hint{display:block;margin-top:7px;font-size:10.5px;color:#89a39d;line-height:1.4}
   .sep{height:1px;background:#e8efec;margin:14px 0 12px}
   #debug{display:flex;gap:8px;align-items:flex-start;background:#fff3f3;color:#8a2b2b;border-top:1px solid #f3d6d6;padding:7px 10px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:10px;line-height:1.4}
   #debug span{flex:1;word-break:break-word}
@@ -194,6 +196,26 @@ const CLINIC = {
   maps: "https://www.google.com/maps/search/?api=1&query=M+M+Eye+Clinic+RT+Nagar+Bengaluru",
   hoursLine: "Monday to Saturday: <b>11 AM – 2 PM</b> and <b>5 PM – 9 PM</b><br>Sunday: <b>closed</b>"
 };
+
+/* ------------------------------------------------------------------
+   SET THIS: the WhatsApp number that should receive appointment requests.
+   International format, digits only, no + and no spaces. Example: "919945662111".
+   Leave it empty and the WhatsApp button stays hidden, so a wrong number can never open.
+------------------------------------------------------------------- */
+const WHATSAPP_NUMBER = "";
+
+function whatsappLink(d){
+  const num = String(WHATSAPP_NUMBER || "").replace(/\D/g, "");
+  if (num.length < 10) return null;
+  const lines = [
+    "Appointment request for " + CLINIC.name,
+    d.name ? "Name: " + d.name : null,
+    "Phone: " + d.phone,
+    "Preferred: " + d.day + ", " + d.time,
+    "Sent from the demo assistant page"
+  ].filter(Boolean);
+  return "https://wa.me/" + num + "?text=" + encodeURIComponent(lines.join("\n"));
+}
 
 function openState(){
   const now = new Date();
@@ -858,7 +880,9 @@ function appointmentCard(){
 
     if (r.ok){
       btn.textContent = "Request sent";
-      bubble("<b>Request sent.</b><br>The clinic will call you on " + escapeHtml(phone) + " to confirm the slot.<br><br>This page is a demo build, not the clinic's own service.", false);
+      const wa = whatsappLink({name: name, phone: phone, day: day, time: time});
+      bubble("<b>Request sent.</b><br>The clinic will call you on " + escapeHtml(phone) + " to confirm the slot.<br><br>This page is a demo build, not the clinic's own service." +
+        (wa ? "<br><br><a class='wa' href='" + wa + "' target='_blank' rel='noopener'>Send it to us on WhatsApp</a><span class='hint'>Opens WhatsApp with your request typed in. You still tap send there.</span>" : ""), false);
     } else {
       btn.textContent = "Request appointment";
       btn.disabled = false;
