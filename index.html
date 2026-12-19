@@ -853,7 +853,7 @@ function showSetupCard(){
   const el = document.createElement("div");
   el.className = "setup";
   el.id = "setupCard";
-  el.innerHTML = '<div class="txt"><b>Make me live</b><span>Add a Google AI Studio key and I answer any question myself. Saved on this phone only.</span></div><button id="setupBtn">Add key</button>';
+  el.innerHTML = '<div class="txt"><b>Make me live</b><span>Add a Groq key (gsk_) or a Google AI Studio key (AIza) and I answer any question myself. Saved on this phone only.</span></div><button id="setupBtn">Add key</button>';
   chat.appendChild(el);
   chat.scrollTop = chat.scrollHeight;
   el.querySelector("#setupBtn").onclick = openSheet;
