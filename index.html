@@ -175,7 +175,7 @@
       <button id="clearSb">Remove</button>
       <button id="saveSb" class="primary">Save database</button>
     </div>
-    <div class="note">Stored on this phone only, never in this file. Without it the form stays a demo and says nothing is sent.</div>
+    <div class="note">A demo project is already filled in, so it works out of the box. Change it to your own project, or remove it to go back to the demo form. Stored on this phone only, never in this file.</div>
   </div>
 </div>
 
@@ -713,9 +713,16 @@ function typing(){
   return row;
 }
 
+/* built-in demo project; the panel can override or switch it off */
+const SB_DEFAULT = {
+  url: "https://daoytzpepxyjcdcrvrms.supabase.co",
+  key: "sb_publishable_E0U9FU_JwEC1gn3zGNOeQw_TeG8JwPo"
+};
+
 function sbConfig(){
-  const u = (store.get("mm_sb_url") || "").trim().replace(/\/+$/, "");
-  const k = (store.get("mm_sb_key") || "").trim();
+  if (store.get("mm_sb_off") === "1") return null;
+  const u = String(store.get("mm_sb_url") || SB_DEFAULT.url || "").trim().replace(/\/+$/, "");
+  const k = String(store.get("mm_sb_key") || SB_DEFAULT.key || "").trim();
   return (u && k) ? {url: u, key: k} : null;
 }
 
@@ -1031,8 +1038,9 @@ form.addEventListener("submit", e => {
 const sheet = document.getElementById("sheet");
 function openSheet(){
   document.getElementById("keyInput").value = store.get("mm_gemini_key") || "";
-  document.getElementById("sbUrl").value = store.get("mm_sb_url") || "";
-  document.getElementById("sbKey").value = store.get("mm_sb_key") || "";
+  const cfg = sbConfig();
+  document.getElementById("sbUrl").value = cfg ? cfg.url : "";
+  document.getElementById("sbKey").value = cfg ? cfg.key : "";
   sheet.classList.add("open");
 }
 document.getElementById("gear").onclick = openSheet;
@@ -1067,8 +1075,9 @@ document.getElementById("saveSb").onclick = () => {
   const k = document.getElementById("sbKey").value.trim();
   if (!u || !k){
     store.del("mm_sb_url"); store.del("mm_sb_key");
+    store.set("mm_sb_off", "1");
     sheet.classList.remove("open"); refreshLiveUi();
-    bubble("No database saved. Appointment requests stay a demo.", false);
+    bubble("Database removed. Appointment requests stay a demo and say nothing is sent.", false);
     return;
   }
   if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(u)){
@@ -1077,6 +1086,7 @@ document.getElementById("saveSb").onclick = () => {
   }
   store.set("mm_sb_url", u);
   store.set("mm_sb_key", k);
+  store.del("mm_sb_off");
   sheet.classList.remove("open");
   refreshLiveUi();
   bubble("Database saved. Appointment requests now go to the clinic's list, and the banner says so.", false);
@@ -1085,6 +1095,7 @@ document.getElementById("saveSb").onclick = () => {
 document.getElementById("clearSb").onclick = () => {
   store.del("mm_sb_url");
   store.del("mm_sb_key");
+  store.set("mm_sb_off", "1");
   document.getElementById("sbUrl").value = "";
   document.getElementById("sbKey").value = "";
   sheet.classList.remove("open");
