@@ -116,6 +116,7 @@
   .sheet button{flex:1;border-radius:10px;padding:10px;font-size:13px;font-family:inherit;font-weight:580;border:1px solid #cfe2dc;background:#f4f9f7;color:#356158}
   .sheet button.primary{background:#0d6b5d;border-color:#0d6b5d;color:#fff}
   .note{font-size:10.5px;color:#89a39d;margin-top:10px;line-height:1.45}
+  .sep{height:1px;background:#e8efec;margin:14px 0 12px}
   #debug{display:flex;gap:8px;align-items:flex-start;background:#fff3f3;color:#8a2b2b;border-top:1px solid #f3d6d6;padding:7px 10px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:10px;line-height:1.4}
   #debug span{flex:1;word-break:break-word}
   #debug button{border:0;background:transparent;color:#8a2b2b;font-size:15px;line-height:1;padding:0 2px}
@@ -164,6 +165,16 @@
       <button id="saveKey" class="primary">Save and test</button>
     </div>
     <div class="note">The key is saved in this browser on this phone only. It is not written into this file, and it is only ever sent to Groq or Google. If this browser blocks saving for local files, the key lasts until you close the tab. With no key, or if Google fails, the saved replies answer instead.</div>
+    <div class="sep"></div>
+    <h2>Appointment list (Supabase)</h2>
+    <p>Paste your Supabase project URL and the anon public key, and appointment requests are saved to a table instead of being a demo.</p>
+    <input id="sbUrl" type="url" placeholder="https://yourproject.supabase.co" autocomplete="off">
+    <input id="sbKey" type="password" placeholder="anon public key" autocomplete="off" style="margin-top:8px">
+    <div class="row">
+      <button id="clearSb">Remove</button>
+      <button id="saveSb" class="primary">Save database</button>
+    </div>
+    <div class="note">Stored on this phone only, never in this file. Without it the form stays a demo and says nothing is sent.</div>
   </div>
 </div>
 
@@ -701,7 +712,50 @@ function typing(){
   return row;
 }
 
+function sbConfig(){
+  const u = (store.get("mm_sb_url") || "").trim().replace(/\/+$/, "");
+  const k = (store.get("mm_sb_key") || "").trim();
+  return (u && k) ? {url: u, key: k} : null;
+}
+
+async function sendRequest(payload){
+  const cfg = sbConfig();
+  if (!cfg) return {demo: true};
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 10000);
+  try{
+    const res = await fetch(cfg.url + "/rest/v1/appointment_requests", {
+      method:"POST",
+      headers:{
+        "Content-Type":"application/json",
+        "apikey": cfg.key,
+        "Authorization": "Bearer " + cfg.key,
+        "Prefer": "return=minimal"
+      },
+      body: JSON.stringify(payload),
+      signal: ctrl.signal
+    });
+    if (res.ok) return {ok:true};
+    const body = await res.text();
+    return {error:{status:res.status, body:String(body).slice(0,200)}};
+  }catch(e){
+    return {error:{status:0, body:String((e && e.message) || e)}};
+  }finally{
+    clearTimeout(timer);
+  }
+}
+
+function sbErrorText(err){
+  if (!err) return "That did not go through.";
+  if (err.status === 0) return "Could not reach the clinic's list. Check your connection and try again.";
+  if (err.status === 401 || err.status === 403) return "The clinic's list refused the request (" + err.status + "). The Supabase key is wrong, or the insert policy is missing.";
+  if (err.status === 404) return "The clinic's list was not found (404). The appointment_requests table is missing, so the SQL has not been run yet.";
+  if (err.status === 400 || err.status === 409) return "The clinic's list rejected the request (" + err.status + "). The table columns do not match.";
+  return "That did not go through (" + err.status + ").";
+}
+
 function appointmentCard(){
+  const db = !!sbConfig();
   const row = document.createElement("div");
   row.className = "msg";
   row.innerHTML = '<div class="ava">MM</div>';
@@ -714,9 +768,11 @@ function appointmentCard(){
   wrap.innerHTML = `
     <div class="card">
       <h3>Request a visit</h3>
-      <p class="sub">Name and phone are optional. This is a demo, so nothing is sent or saved.</p>
-      <div class="field"><label for="apName">Your name (optional)</label><input id="apName" placeholder="e.g. Ramesh"></div>
-      <div class="field"><label for="apPhone">Phone number (optional)</label><input id="apPhone" inputmode="tel" placeholder="e.g. 98450 00000"></div>
+      <p class="sub">${db
+        ? "We ask for a name, a phone number and a preferred slot. Nothing else. The request goes to the clinic's list."
+        : "Name and phone are optional. This is a demo, so nothing is sent or saved."}</p>
+      <div class="field"><label for="apName">Your name${db ? "" : " (optional)"}</label><input id="apName" placeholder="e.g. Ramesh"></div>
+      <div class="field"><label for="apPhone">Phone number${db ? " (so the clinic can call you back)" : " (optional)"}</label><input id="apPhone" inputmode="tel" placeholder="e.g. 98450 00000"></div>
       <div class="field"><label>Preferred day</label></div>
       <div class="slotrow" id="dayRow">
         <button type="button" class="slot on" data-day="Today">Today</button>
@@ -729,7 +785,9 @@ function appointmentCard(){
         <button type="button" class="slot" data-time="5 PM – 9 PM">5 PM – 9 PM</button>
       </div>
       <button class="submit" id="apSend">Request appointment</button>
-      <p class="fineprint">Demo only. A real version would send this to the clinic's front desk on WhatsApp.</p>
+      <p class="fineprint">${db
+        ? "Goes to the clinic's request list. This page is a demo build, not the clinic's own service."
+        : "Demo only. Nothing is sent. A real version would send this to the clinic's front desk."}</p>
     </div>`;
   row.appendChild(wrap);
   chat.appendChild(row);
@@ -743,14 +801,51 @@ function appointmentCard(){
     wrap.querySelectorAll("#timeRow .slot").forEach(x => x.classList.remove("on"));
     b.classList.add("on");
   });
-  wrap.querySelector("#apSend").onclick = () => {
+
+  wrap.querySelector("#apSend").onclick = async () => {
+    const btn = wrap.querySelector("#apSend");
     const day = wrap.querySelector("#dayRow .slot.on").dataset.day;
     const time = wrap.querySelector("#timeRow .slot.on").dataset.time;
     const name = wrap.querySelector("#apName").value.trim();
-    wrap.querySelector("#apSend").textContent = "Request noted";
-    wrap.querySelector("#apSend").disabled = true;
-    wrap.querySelector("#apSend").style.opacity = ".6";
-    setTimeout(() => bubble("<b>Noted" + (name ? ", " + escapeHtml(name) : "") + ":</b> " + day + ", " + time + ".<br><br>This is a demo, so nothing was sent and nothing was saved. In the real version this request reaches the front desk on WhatsApp, and the clinic confirms the slot.<br><br>To book for real, call <a href='tel:" + CLINIC.tel + "'>" + CLINIC.phone + "</a>.", false), 400);
+    const phone = wrap.querySelector("#apPhone").value.trim();
+
+    if (!sbConfig()){
+      btn.textContent = "Request noted";
+      btn.disabled = true;
+      btn.style.opacity = ".6";
+      setTimeout(() => bubble("<b>Noted" + (name ? ", " + escapeHtml(name) : "") + ":</b> " + day + ", " + time + ".<br><br>This is a demo, so nothing was sent and nothing was saved. In the real version this request reaches the clinic's list and the clinic confirms the slot.<br><br>To book for real, call <a href='tel:" + CLINIC.tel + "'>" + CLINIC.phone + "</a>.", false), 400);
+      return;
+    }
+
+    const digits = phone.replace(/\D/g,"");
+    if (digits.length < 10){
+      bubble("Add a phone number the clinic can call you on, then tap Request appointment again.", false);
+      return;
+    }
+
+    btn.textContent = "Sending…";
+    btn.disabled = true;
+    btn.style.opacity = ".7";
+
+    const r = await sendRequest({
+      name: name || null,
+      phone: phone,
+      preferred_day: day,
+      preferred_time: time,
+      source: "web-demo",
+      note: "Sent from the demo page"
+    });
+
+    if (r.ok){
+      btn.textContent = "Request sent";
+      bubble("<b>Request sent.</b><br>The clinic will call you on " + escapeHtml(phone) + " to confirm the slot.<br><br>This page is a demo build, not the clinic's own service.", false);
+    } else {
+      btn.textContent = "Request appointment";
+      btn.disabled = false;
+      btn.style.opacity = "1";
+      bubble(sbErrorText(r.error) + " <b>Nothing was saved.</b><br><br>You can also call <a href='tel:" + CLINIC.tel + "'>" + CLINIC.phone + "</a>.", false);
+      setDebug("supabase insert HTTP " + ((r.error && r.error.status) || "network") + " - " + ((r.error && r.error.body) || ""));
+    }
   };
 }
 
@@ -861,10 +956,12 @@ function showSetupCard(){
 
 function refreshLiveUi(){
   const on = hasKey();
+  const db = !!sbConfig();
   document.getElementById("liveBadge").classList.toggle("on", on);
-  document.getElementById("banner").textContent = on
-    ? "Demo build · live AI answers · not the clinic's official service"
-    : "Demo build · answers from the clinic's saved replies · not the clinic's official service";
+  document.getElementById("banner").textContent = "Demo build · " +
+    (on ? "live AI answers" : "answers are pre-written") + " · " +
+    (db ? "appointment requests go to the clinic's list" : "nothing you type is sent anywhere") +
+    " · not the clinic's official service";
   const card = document.getElementById("setupCard");
   if (on && card) card.remove();
   if (!on) showSetupCard();
@@ -921,6 +1018,8 @@ form.addEventListener("submit", e => {
 const sheet = document.getElementById("sheet");
 function openSheet(){
   document.getElementById("keyInput").value = store.get("mm_gemini_key") || "";
+  document.getElementById("sbUrl").value = store.get("mm_sb_url") || "";
+  document.getElementById("sbKey").value = store.get("mm_sb_key") || "";
   sheet.classList.add("open");
 }
 document.getElementById("gear").onclick = openSheet;
@@ -948,6 +1047,36 @@ document.getElementById("saveKey").onclick = async () => {
     bubble(escapeHtml(d.error.text), false);
     setDebug(d.notes && d.notes.length ? d.notes.join("  |  ") : (d.error.raw || ""));
   }
+};
+
+document.getElementById("saveSb").onclick = () => {
+  const u = document.getElementById("sbUrl").value.trim().replace(/\/+$/,"");
+  const k = document.getElementById("sbKey").value.trim();
+  if (!u || !k){
+    store.del("mm_sb_url"); store.del("mm_sb_key");
+    sheet.classList.remove("open"); refreshLiveUi();
+    bubble("No database saved. Appointment requests stay a demo.", false);
+    return;
+  }
+  if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(u)){
+    bubble("That does not look like a Supabase project URL. It looks like https://yourproject.supabase.co", false);
+    return;
+  }
+  store.set("mm_sb_url", u);
+  store.set("mm_sb_key", k);
+  sheet.classList.remove("open");
+  refreshLiveUi();
+  bubble("Database saved. Appointment requests now go to the clinic's list, and the banner says so.", false);
+};
+
+document.getElementById("clearSb").onclick = () => {
+  store.del("mm_sb_url");
+  store.del("mm_sb_key");
+  document.getElementById("sbUrl").value = "";
+  document.getElementById("sbKey").value = "";
+  sheet.classList.remove("open");
+  refreshLiveUi();
+  bubble("Database removed. Appointment requests are a demo again and say nothing is sent.", false);
 };
 
 document.getElementById("clearKey").onclick = () => {
