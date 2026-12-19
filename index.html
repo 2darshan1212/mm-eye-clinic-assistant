@@ -208,6 +208,7 @@ const R = {
   doctor: "<b>" + CLINIC.doctor + "</b><br>" + CLINIC.role + "<br><br>Patients review him for explaining things clearly and for cataract and LASIK work. You consult him directly, without a hospital queue.",
   about: "I'm a demo assistant, built to show how the clinic could answer patient questions the moment they arrive, even after closing time.<br><br>A real version would run on the clinic's own WhatsApp number and hand appointment requests straight to the front desk.",
   fallback: "I can help with timings, the address, services, walk-ins, what to bring, and booking a visit.<br><br>For anything else, call the clinic on <a href='tel:" + CLINIC.tel + "'>" + CLINIC.phone + "</a>.",
+  greet: "Namaskara! I'm the M M Eye Clinic assistant.<br><br>Ask me about timings, the address, services, walk-ins, what to bring, or booking a visit. You can also call <a href='tel:" + CLINIC.tel + "'>" + CLINIC.phone + "</a>.",
   unknown: "I don't have that detail here, so I won't guess. Call the clinic on <a href='tel:" + CLINIC.tel + "'>" + CLINIC.phone + "</a> and they will confirm it.<br><br>I can help with timings, the address, services, walk-ins, what to bring, and booking a visit."
 };
 
@@ -227,7 +228,7 @@ const TOPICS = [
 ];
 
 /* facts that must never be reworded by a model, and the safety lines */
-const ALWAYS_SCRIPTED = ["hours","location","fees","doctor","about"];
+const ALWAYS_SCRIPTED = ["hours","location","fees","doctor","about","greet","fallback"];
 
 function matchTopic(text){
   const t = " " + text.toLowerCase().replace(/[^\w\s'-]/g," ") + " ";
@@ -240,8 +241,11 @@ function matchTopic(text){
   return bestScore > 0 ? best : null;
 }
 
+const GREETING = /^\s*(hi+|hey+|hello+|helo+|namaskara|namaste|good\s+(morning|afternoon|evening)|yo|hola|hii+)\b[\s!.,?]*$/i;
+
 function scriptedAnswer(text){
   const low = text.toLowerCase();
+  if (GREETING.test(text)) return {html:R.greet, topic:"greet"};
   if (EMERGENCY.some(k => low.includes(k))) return {html:R.emergency, urgent:true};
   if (CLINICAL.some(k => low.includes(k)))  return {html:R.clinical, clinical:true};
   const t = matchTopic(text);
@@ -353,7 +357,7 @@ function genConfig(maxTokens){
 
 async function callModel(version, model, contents, maxTokens, noThinking){
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 12000);
+  const timer = setTimeout(() => ctrl.abort(), 8000);
   try{
     const res = await fetch("https://generativelanguage.googleapis.com/" + version + "/models/" + model + ":generateContent?key=" + encodeURIComponent(key()), {
       method:"POST",
@@ -381,7 +385,7 @@ async function callModel(version, model, contents, maxTokens, noThinking){
 
 async function callModelStream(version, model, contents, onDelta, maxTokens, noThinking){
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 15000);
+  let timer = setTimeout(() => ctrl.abort(), 8000);
   try{
     const res = await fetch("https://generativelanguage.googleapis.com/" + version + "/models/" + model + ":streamGenerateContent?alt=sse&key=" + encodeURIComponent(key()), {
       method:"POST",
@@ -401,6 +405,8 @@ async function callModelStream(version, model, contents, onDelta, maxTokens, noT
     while (true){
       const chunk = await reader.read();
       if (chunk.done) break;
+      clearTimeout(timer);
+      timer = setTimeout(() => ctrl.abort(), 8000);
       buf += dec.decode(chunk.value, {stream:true});
       let i;
       while ((i = buf.indexOf("\n")) >= 0){
@@ -428,7 +434,7 @@ async function callModelStream(version, model, contents, onDelta, maxTokens, noT
 
 async function listModels(version){
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 12000);
+  const timer = setTimeout(() => ctrl.abort(), 8000);
   try{
     const res = await fetch("https://generativelanguage.googleapis.com/" + version + "/models?pageSize=1000&key=" + encodeURIComponent(key()), {signal: ctrl.signal});
     const text = await res.text();
@@ -620,66 +626,77 @@ function escapeHtml(s){
 /* ---------------- the answer pipeline ---------------- */
 let liveNoticeShown = false;
 
+function sleep(ms){ return new Promise(r => setTimeout(r, ms)); }
+
 async function handle(text){
   bubble(escapeHtml(text), true);
   history.push({role:"user", text});
-  const local = scriptedAnswer(text);
 
-  if (local.appointment){
-    const t = typing();
-    setTimeout(() => { t.remove(); bubble("Sure — here's the request form.", false); setTimeout(appointmentCard, 200); }, 400);
-    return;
-  }
-
-  /* safety lines and the fixed facts never go to the model */
-  if (local.urgent || local.clinical || (local.topic && ALWAYS_SCRIPTED.includes(local.topic))){
-    const t = typing();
-    setTimeout(() => { t.remove(); bubble(local.html, false); history.push({role:"assistant", text:local.html}); }, 180);
-    return;
-  }
-
-  if (!hasKey()){
-    const t = typing();
-    setTimeout(() => { t.remove(); bubble(local.html, false); history.push({role:"assistant", text:local.html}); }, 180);
-    return;
-  }
-
-  const row = bubble('<div class="typing"><i></i><i></i><i></i></div>', false);
-  const el = row.querySelector(".bubble");
-  let shown = false;
-  const live = await liveAnswer(text, partial => {
-    if (!shown){ shown = true; el.innerHTML = ""; }
-    el.innerHTML = escapeHtml(partial).replace(/\n{2,}/g,"<br><br>").replace(/\n/g,"<br>");
+  let replied = false;
+  const t = typing();
+  const el = t.querySelector(".bubble");
+  const say = (html, tag) => {
+    replied = true;
+    el.innerHTML = html + (tag ? "<span class='tag'>" + tag + "</span>" : "");
     chat.scrollTop = chat.scrollHeight;
-  });
+  };
+  /* last resort: a message can never sit unanswered */
+  const watchdog = setTimeout(() => { if (!replied){ replied = true; el.innerHTML = R.fallback; } }, 12000);
 
-  if (live && live.text && live.advice){
-    el.innerHTML = R.clinical;
-    history.push({role:"assistant", text:R.clinical});
-    return;
-  }
+  try{
+    const local = scriptedAnswer(text);
 
-  if (live && live.text && invented(live.text)){
-    el.innerHTML = R.unknown + "<span class='tag'>saved answer</span>";
-    history.push({role:"assistant", text:R.unknown});
-    return;
-  }
-
-  if (live && live.text){
-    el.innerHTML = live.html + "<span class='tag'>live · " + (((live.ms || 0)/1000).toFixed(1)) + "s</span>";
-    history.push({role:"assistant", text:live.text});
-    return;
-  }
-
-  row.remove();
-  bubble(local.html, false, "saved answer");
-  history.push({role:"assistant", text:local.html});
-  if (live && live.error){
-    setDebug((live.error.text || "Live call failed") + "  |  " + (live.error.raw || ""));
-    if (!liveNoticeShown){
-      liveNoticeShown = true;
-      setTimeout(() => bubble("Live answers are off, so the clinic's saved answers replied. Tap the gear to fix the key.", false), 350);
+    if (local.appointment){
+      await sleep(150);
+      say("Sure — here's the request form.");
+      setTimeout(appointmentCard, 150);
+      return;
     }
+
+    if (local.urgent || local.clinical || !hasKey() || (local.topic && ALWAYS_SCRIPTED.includes(local.topic))){
+      await sleep(160);
+      say(local.html);
+      history.push({role:"assistant", text:local.html});
+      return;
+    }
+
+    const live = await liveAnswer(text, partial => {
+      el.innerHTML = escapeHtml(partial).replace(/\n{2,}/g,"<br><br>").replace(/\n/g,"<br>");
+      chat.scrollTop = chat.scrollHeight;
+    });
+
+    if (live && live.text && live.advice){
+      say(R.clinical);
+      history.push({role:"assistant", text:R.clinical});
+      return;
+    }
+
+    if (live && live.text && invented(live.text)){
+      say(R.unknown, "saved answer");
+      history.push({role:"assistant", text:R.unknown});
+      return;
+    }
+
+    if (live && live.text){
+      say(live.html, "live · " + (((live.ms || 0)/1000).toFixed(1)) + "s");
+      history.push({role:"assistant", text:live.text});
+      return;
+    }
+
+    say(local.html, "saved answer");
+    history.push({role:"assistant", text:local.html});
+    if (live && live.error){
+      setDebug((live.error.text || "Live call failed") + "  |  " + (live.error.raw || ""));
+      if (!liveNoticeShown){
+        liveNoticeShown = true;
+        setTimeout(() => bubble("Live answers are off, so the clinic's saved answers replied. Tap the gear to fix the key.", false), 300);
+      }
+    }
+  }catch(err){
+    if (!replied) say(R.fallback);
+    setDebug("The page hit an error: " + ((err && err.message) || err));
+  }finally{
+    clearTimeout(watchdog);
   }
 }
 
@@ -745,7 +762,12 @@ form.addEventListener("submit", e => {
   const v = input.value.trim();
   if (!v) return;
   input.value = "";
-  handle(v);
+  try{
+    handle(v);
+  }catch(err){
+    bubble(R.fallback, false);
+    setDebug("The page hit an error: " + ((err && err.message) || err));
+  }
 });
 
 /* settings sheet */
