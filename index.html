@@ -156,14 +156,14 @@
 
 <div class="sheet" id="sheet">
   <div class="inner">
-    <h2>Live answers (Google AI Studio key)</h2>
-    <p>Paste a Gemini API key from Google AI Studio and the assistant answers freely instead of using the saved replies.</p>
-    <input id="keyInput" type="password" placeholder="AIza… (paste key)" autocomplete="off">
+    <h2>Live answers (API key)</h2>
+    <p>Paste a Groq key (starts with gsk_) or a Google AI Studio key (starts with AIza). The assistant then answers freely instead of using the saved replies. Groq is the faster of the two.</p>
+    <input id="keyInput" type="password" placeholder="gsk_… or AIza… (paste key)" autocomplete="off">
     <div class="row">
       <button id="clearKey">Remove key</button>
       <button id="saveKey" class="primary">Save and test</button>
     </div>
-    <div class="note">The key is saved in this browser on this phone only. It is not written into this file, and it is only ever sent to Google. If this browser blocks saving for local files, the key lasts until you close the tab. With no key, or if Google fails, the saved replies answer instead.</div>
+    <div class="note">The key is saved in this browser on this phone only. It is not written into this file, and it is only ever sent to Groq or Google. If this browser blocks saving for local files, the key lasts until you close the tab. With no key, or if Google fails, the saved replies answer instead.</div>
   </div>
 </div>
 
@@ -228,7 +228,7 @@ const TOPICS = [
 ];
 
 /* facts that must never be reworded by a model, and the safety lines */
-const ALWAYS_SCRIPTED = ["hours","location","fees","doctor","about","greet","fallback"];
+const ALWAYS_SCRIPTED = ["hours","location","fees","doctor","about","greet"];
 
 function matchTopic(text){
   const t = " " + text.toLowerCase().replace(/[^\w\s'-]/g," ") + " ";
@@ -282,38 +282,41 @@ const store = {
 function key(){ return (store.get("mm_gemini_key") || "").trim(); }
 function hasKey(){ return key().length > 10; }
 
-function parseErr(status, body){
+function parseErr(status, body, who){
+  who = who || "Google";
   let msg = "", reason = "";
   try{
     const j = JSON.parse(body);
     if (j.error){
       msg = j.error.message || "";
-      reason = (j.error.status || "") + " " + ((j.error.details && j.error.details[0] && j.error.details[0].reason) || "");
+      reason = (j.error.status || j.error.code || j.error.type || "") + " " +
+               ((j.error.details && j.error.details[0] && j.error.details[0].reason) || "");
     }
   }catch(e){ msg = String(body).slice(0,200); }
-  const all = msg + " " + reason;
+  const all = (msg + " " + reason).toLowerCase();
   const raw = "HTTP " + status + " " + reason.trim() + (msg ? " - " + msg : "");
-  let kind = "other", text = "Google said " + status + ": " + (msg || "no message");
-  if (/API key not valid|API_KEY_INVALID/i.test(all)){
+  let kind = "other", text = who + " said " + status + ": " + (msg || "no message");
+  if (status === 401 || /api key not valid|api_key_invalid|invalid api key|unauthenticated|api key expired|invalid_api_key/i.test(all)){
     kind = "auth";
-    text = "Google said " + status + ": that API key is not valid. Copy the whole key again from aistudio.google.com/apikey, with no spaces.";
-  } else if (/has not been used in project|SERVICE_DISABLED|is disabled/i.test(all)){
+    text = who + " said " + status + ": that API key is not valid. Copy the whole key again" +
+           (who === "Groq" ? " from console.groq.com/keys" : " from aistudio.google.com/apikey") + ", with no spaces.";
+  } else if (/has not been used in project|service_disabled|is disabled/i.test(all)){
     kind = "auth";
-    text = "Google said " + status + ": the Generative Language API is not enabled for this key. Open the link Google gives, or make a new key in a project where it is on.";
+    text = who + " said " + status + ": the API is not enabled for this key. Open the link " + who + " gives, or make a new key in a project where it is on.";
   } else if (status === 403){
-    kind = "auth";
-    text = "Google said 403: this key is not allowed to use that model. Check the key's API restrictions.";
+    kind = "auth"; text = who + " said 403: this key is not allowed to use that model.";
   } else if (status === 404){
-    kind = "model";
-    text = "Google said 404: that model is not available to this key.";
+    kind = "model"; text = who + " said 404: that model is not available to this key.";
   } else if (status === 429){
-    kind = "quota";
-    text = "Google said 429: this key's quota is used up for now.";
+    kind = "quota"; text = who + " said 429: this key's rate limit or quota is used up for now.";
   } else if (status >= 500){
-    kind = "server";
-    text = "Google had a server error (" + status + "). Try again in a minute.";
+    kind = "server"; text = who + " had a server error (" + status + ").";
   }
   return {kind: kind, text: text, raw: raw, status: status};
+}
+
+function provider(){
+  return /^gsk_/i.test(key()) ? "groq" : "gemini";
 }
 
 /* catches a model reply that invented a specific the clinic never gave us */
@@ -351,6 +354,109 @@ function invented(text){
   return false;
 }
 
+/* ---------------- Groq (OpenAI-compatible) ---------------- */
+const GROQ_PREFERENCE = ["openai/gpt-oss-20b","llama-3.1-8b-instant","qwen/qwen3.8-27b","openai/gpt-oss-120b"];
+const GROQ_SKIP = /whisper|tts|guard|embed|vision|whisper|playai|distil-whisper/i;
+
+function groqMessages(text){
+  const msgs = [{role:"system", content:SYSTEM}];
+  history.slice(-6).forEach(m => msgs.push({role: m.role === "assistant" ? "assistant" : "user", content: m.text}));
+  msgs.push({role:"user", content:text});
+  return msgs;
+}
+
+async function groqModels(){
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 8000);
+  try{
+    const res = await fetch("https://api.groq.com/openai/v1/models", {
+      headers:{"Authorization":"Bearer " + key()},
+      signal: ctrl.signal
+    });
+    const text = await res.text();
+    if (!res.ok) return {error: parseErr(res.status, text, "Groq")};
+    const j = JSON.parse(text);
+    const ids = (j.data || []).map(m => m.id).filter(id => !GROQ_SKIP.test(id));
+    return {models: ids};
+  }catch(e){
+    const name = (e && e.name) || "error";
+    return {error:{kind:"network", text:"The browser could not reach Groq (" + name + ").", raw:String((e && e.message) || e)}};
+  }finally{
+    clearTimeout(timer);
+  }
+}
+
+function rankGroq(names){
+  const rank = n => { const i = GROQ_PREFERENCE.indexOf(n); return i < 0 ? 99 : i; };
+  return names.slice().sort((a,b) => rank(a) - rank(b));
+}
+
+async function groqPing(model){
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 8000);
+  try{
+    const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method:"POST",
+      headers:{"Content-Type":"application/json","Authorization":"Bearer " + key()},
+      body: JSON.stringify({model: model, messages:[{role:"user", content:"Say OK"}], max_tokens:4, temperature:0, stream:false}),
+      signal: ctrl.signal
+    });
+    const text = await res.text();
+    if (!res.ok) return {error: parseErr(res.status, text, "Groq")};
+    return {ok:true};
+  }catch(e){
+    const name = (e && e.name) || "error";
+    return {error:{kind:"network", text:"The browser could not reach Groq (" + name + ").", raw:String((e && e.message) || e)}};
+  }finally{
+    clearTimeout(timer);
+  }
+}
+
+async function streamGroq(model, messages, onDelta, maxTokens){
+  const ctrl = new AbortController();
+  let timer = setTimeout(() => ctrl.abort(), 8000);
+  try{
+    const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method:"POST",
+      headers:{"Content-Type":"application/json","Authorization":"Bearer " + key()},
+      body: JSON.stringify({model: model, messages: messages, stream: true, temperature: 0.4, max_tokens: maxTokens || 120}),
+      signal: ctrl.signal
+    });
+    if (!res.ok) return {error: parseErr(res.status, await res.text(), "Groq")};
+    if (!res.body) return {error:{kind:"empty", text:"Groq sent no stream.", raw:"no body"}};
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "", full = "";
+    while (true){
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      clearTimeout(timer);
+      timer = setTimeout(() => ctrl.abort(), 8000);
+      buf += dec.decode(chunk.value, {stream:true});
+      let i;
+      while ((i = buf.indexOf("\n")) >= 0){
+        const line = buf.slice(0, i).trim();
+        buf = buf.slice(i + 1);
+        if (line.indexOf("data:") !== 0) continue;
+        const payload = line.slice(5).trim();
+        if (!payload || payload === "[DONE]") continue;
+        try{
+          const j = JSON.parse(payload);
+          const t = (j.choices && j.choices[0] && j.choices[0].delta && j.choices[0].delta.content) || "";
+          if (t){ full += t; if (onDelta) onDelta(full); }
+        }catch(e){}
+      }
+    }
+    return full ? {text: full} : {error:{kind:"empty", text:"Groq sent an empty answer.", raw:"no stream text"}};
+  }catch(e){
+    const name = (e && e.name) || "error";
+    return {error:{kind:"network", text:"The browser could not reach Groq (" + name + ").", raw:String((e && e.message) || e)}};
+  }finally{
+    clearTimeout(timer);
+  }
+}
+
+/* ---------------- Gemini ---------------- */
 function genConfig(maxTokens){
   return {temperature:0.4, maxOutputTokens:maxTokens || 120, thinkingConfig:{thinkingBudget:0}};
 }
@@ -465,8 +571,27 @@ function rankModels(names){
   return pool.slice().sort((a,b) => rank(a) - rank(b));
 }
 
-/* asks Google which models this key can actually use, then pings them */
+/* ---------------- discovery, per provider ---------------- */
 async function discover(){
+  return provider() === "groq" ? discoverGroq() : discoverGemini();
+}
+
+async function discoverGroq(){
+  const notes = [];
+  const list = await groqModels();
+  if (list.error) return {error:list.error, notes:[ "groq models " + list.error.raw ]};
+  const cands = rankGroq(list.models).slice(0,4);
+  if (!cands.length) return {error:{kind:"none", text:"No Groq text model is listed for this key.", raw:"empty list"}, notes:notes};
+  for (const m of cands){
+    const p = await groqPing(m);
+    if (p.ok) return {model:m, provider:"groq", notes:notes};
+    notes.push("groq/" + m + " " + p.error.raw);
+    if (p.error.kind === "auth") return {error:p.error, notes:notes};
+  }
+  return {error:{kind:"none", text:"No Groq model answered with this key.", raw:notes.join(" | ")}, notes:notes};
+}
+
+async function discoverGemini(){
   const notes = [];
   for (const v of API_VERSIONS){
     const list = await listModels(v);
@@ -479,7 +604,7 @@ async function discover(){
     if (!cands.length){ notes.push(v + ": no text model listed for this key"); continue; }
     for (const m of cands){
       const t = await callModel(v, m, [{role:"user", parts:[{text:"Reply with the single word: OK"}]}], 8);
-      if (t.text) return {model:m, version:v, notes:notes};
+      if (t.text) return {model:m, version:v, provider:"gemini", notes:notes};
       notes.push(v + "/" + m + " " + t.error.raw);
       if (t.error.kind === "auth") return {error:t.error, notes:notes};
     }
@@ -495,28 +620,50 @@ function finishReply(text, model, ms){
 
 async function liveAnswer(text, onDelta){
   if (!hasKey()) return null;
+  const t0 = performance.now();
+  const prov = provider();
+  let model = store.get("mm_model");
+  let version = store.get("mm_version") || "v1beta";
+  let last = null;
+
+  if (prov === "groq"){
+    const msgs = groqMessages(text);
+    if (model){
+      const r = await streamGroq(model, msgs, onDelta);
+      if (r.text) return finishReply(r.text, model, performance.now() - t0);
+      last = r.error;
+      if (last && last.kind === "auth") return {error:last};
+      store.del("mm_model");
+    }
+    const d = await discoverGroq();
+    if (d.error) return {error: last || d.error, notes: d.notes};
+    const r2 = await streamGroq(d.model, msgs, onDelta);
+    if (r2.text){
+      store.set("mm_model", d.model);
+      store.set("mm_provider", "groq");
+      return finishReply(r2.text, d.model, performance.now() - t0);
+    }
+    return {error: r2.error, notes: d.notes};
+  }
+
   const recent = history.slice(-6).map(m => ({role: m.role === "assistant" ? "model" : "user", parts:[{text:m.text}]}));
   recent.push({role:"user", parts:[{text:text}]});
-  const t0 = performance.now();
-
-  let version = store.get("mm_gemini_version") || "v1beta";
-  let model = store.get("mm_gemini_model");
-  let last = null;
 
   if (model){
     const r = await callModelStream(version, model, recent, onDelta);
     if (r.text) return finishReply(r.text, model, performance.now() - t0);
     last = r.error;
     if (last && last.kind === "auth") return {error:last};
-    store.del("mm_gemini_model");
+    store.del("mm_model");
   }
 
-  const d = await discover();
+  const d = await discoverGemini();
   if (d.error) return {error: last || d.error, notes: d.notes};
   const r2 = await callModelStream(d.version, d.model, recent, onDelta);
   if (r2.text){
-    store.set("mm_gemini_model", d.model);
-    store.set("mm_gemini_version", d.version);
+    store.set("mm_model", d.model);
+    store.set("mm_version", d.version);
+    store.set("mm_provider", "gemini");
     return finishReply(r2.text, d.model, performance.now() - t0);
   }
   return {error: r2.error, notes: d.notes};
@@ -782,10 +929,10 @@ sheet.onclick = e => { if (e.target === sheet) sheet.classList.remove("open"); }
 document.getElementById("saveKey").onclick = async () => {
   const typed = document.getElementById("keyInput").value;
   const v = typed.replace(/\s+/g,"");
-  if (!v){ store.del("mm_gemini_key"); sheet.classList.remove("open"); refreshLiveUi(); return; }
+  if (!v){ store.del("mm_gemini_key"); store.del("mm_model"); sheet.classList.remove("open"); refreshLiveUi(); return; }
   store.set("mm_gemini_key", v);
-  store.del("mm_gemini_model");
-  store.del("mm_gemini_version");
+  store.del("mm_model");
+  store.del("mm_version");
   document.getElementById("keyInput").value = v;
   sheet.classList.remove("open");
   refreshLiveUi();
@@ -793,9 +940,10 @@ document.getElementById("saveKey").onclick = async () => {
   const d = await discover();
   t.remove();
   if (d.model){
-    store.set("mm_gemini_model", d.model);
-    store.set("mm_gemini_version", d.version);
-    bubble("Key works. Live answers are on, using " + escapeHtml(d.model) + ".", false);
+    store.set("mm_model", d.model);
+    if (d.version) store.set("mm_version", d.version);
+    store.set("mm_provider", d.provider);
+    bubble("Key works. Live answers are on, using " + escapeHtml(d.model) + " on " + (d.provider === "groq" ? "Groq" : "Gemini") + ".", false);
   } else {
     bubble(escapeHtml(d.error.text), false);
     setDebug(d.notes && d.notes.length ? d.notes.join("  |  ") : (d.error.raw || ""));
@@ -804,8 +952,9 @@ document.getElementById("saveKey").onclick = async () => {
 
 document.getElementById("clearKey").onclick = () => {
   store.del("mm_gemini_key");
-  store.del("mm_gemini_model");
-  store.del("mm_gemini_version");
+  store.del("mm_model");
+  store.del("mm_version");
+  store.del("mm_provider");
   document.getElementById("keyInput").value = "";
   sheet.classList.remove("open");
   refreshLiveUi();
